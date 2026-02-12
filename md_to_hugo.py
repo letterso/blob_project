@@ -13,11 +13,11 @@
 """
 
 from pathlib import Path
-import argparse
 import re
 import shutil
 import os
 from typing import Optional
+import click
 
 
 IMAGE_PATTERN_MD = r'!\[([^\]]*)\]\(([^)]+)\)'
@@ -109,55 +109,43 @@ def process_md(md_path: Path, output_dir: Optional[Path] = None, move_images: bo
 	print(f"已创建叶子包: {rel}")
 
 
-def main():
-	parser = argparse.ArgumentParser(description='Convert md files to Hugo leaf bundles')
-	
-	# 创建互斥的参数组
-	group = parser.add_mutually_exclusive_group(required=True)
-	group.add_argument('--md-dir', help='Directory containing .md files')
-	group.add_argument('--md-file', help='Single .md file to process')
-	
-	parser.add_argument('--output-dir', default=None, help='Output directory for leaf bundles (default: same as md location)')
-	parser.add_argument('--move-images', action='store_true', help='Copy referenced images into bundle images/ and update paths')
-	args = parser.parse_args()
+@click.command(help='Convert md files to Hugo leaf bundles')
+@click.option('--md-dir', type=click.Path(exists=True, file_okay=False, path_type=Path), default=None, help='Directory containing .md files')
+@click.option('--md-file', type=click.Path(exists=True, dir_okay=False, path_type=Path), default=None, help='Single .md file to process')
+@click.option('--output-dir', type=click.Path(file_okay=False, path_type=Path), default=None, help='Output directory for leaf bundles (default: same as md location)')
+@click.option('--move-images', is_flag=True, help='Copy referenced images into bundle images/ and update paths')
+@click.pass_context
+def main(ctx: click.Context, md_dir: Optional[Path], md_file: Optional[Path], output_dir: Optional[Path], move_images: bool):
+	if bool(md_dir) == bool(md_file):
+		raise click.UsageError('必须且只能指定一个参数: --md-dir 或 --md-file')
 
 	md_files = []
 
 	# 处理 --md-dir 模式
-	if args.md_dir:
-		md_dir = Path(args.md_dir)
-		if not md_dir.exists() or not md_dir.is_dir():
-			print(f"指定目录不存在或不是目录: {md_dir}")
-			return 2
-
+	if md_dir:
 		md_files = sorted(md_dir.glob('*.md'))
 		if not md_files:
-			print("未找到任何 .md 文件")
-			return 0
-	
+			click.echo("未找到任何 .md 文件")
+			ctx.exit(0)
+
 	# 处理 --md-file 模式
-	elif args.md_file:
-		md_file = Path(args.md_file)
-		if not md_file.exists() or not md_file.is_file():
-			print(f"指定文件不存在或不是文件: {md_file}")
-			return 2
+	if md_file:
 		if md_file.suffix != '.md':
-			print(f"指定文件不是Markdown文件: {md_file}")
-			return 2
+			raise click.ClickException(f"指定文件不是Markdown文件: {md_file}")
 		md_files = [md_file]
 
 	if not md_files:
-		return 0
+		ctx.exit(0)
 
-	output_dir = Path(args.output_dir).resolve() if args.output_dir else None
-	if output_dir and not output_dir.exists():
-		output_dir.mkdir(parents=True, exist_ok=True)
+	resolved_output_dir = output_dir.resolve() if output_dir else None
+	if resolved_output_dir and not resolved_output_dir.exists():
+		resolved_output_dir.mkdir(parents=True, exist_ok=True)
 
 	for md in md_files:
-		process_md(md, output_dir=output_dir, move_images=args.move_images)
+		process_md(md, output_dir=resolved_output_dir, move_images=move_images)
 
-	return 0
+	ctx.exit(0)
 
 
 if __name__ == '__main__':
-	raise SystemExit(main())
+	main()

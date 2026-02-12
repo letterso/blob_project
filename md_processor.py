@@ -14,6 +14,7 @@ import re
 import shutil
 from pathlib import Path
 from typing import List, Tuple, Dict, Optional
+import click
 
 
 class MDImageProcessor:
@@ -356,50 +357,47 @@ class MDImageProcessor:
         print("="*50)
 
 
-def main():
-    """主函数"""
-    import argparse
-    
-    parser = argparse.ArgumentParser(
-        description='处理MD文件中的图片',
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
+@click.command(
+    help="""处理MD文件中的图片。
+
 目标目录模板示例：
-  {md_dir}/.{md_name}              (默认) MD文件同级目录下的.{filename}
-  {assets_dir}/.{md_name}          将所有图片放在FPGA/assets/.{filename}
+  {md_dir}/.{md_name}              MD文件同级目录下的.{filename}
+  {assets_dir}/.{md_name}          将所有图片放在assets目录下
   {md_dir}/images/{md_name}        将图片放在MD同级的images/{filename}目录
-        """
-    )
-    parser.add_argument(
-        '--md-dir',
-        help='md目录路径'
-    )
-    parser.add_argument(
-        '--target-dir',
-        default=None,
-        help='目标目录模板，支持占位符: {md_dir}, {md_name}, {assets_dir} (默认: .assets/{md_name})'
-    )
-    parser.add_argument(
-        '--delete',
-        action='store_true',
-        help='删除原图片文件'
-    )
-    
-    args = parser.parse_args()
-    
+"""
+)
+@click.option(
+    '--md-dir',
+    required=True,
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    help='md目录路径'
+)
+@click.option(
+    '--target-dir',
+    default=None,
+    help='目标目录模板，支持占位符: {md_dir}, {md_name}, {assets_dir} (默认: .assets/{md_name})'
+)
+@click.option(
+    '--delete',
+    'delete_original',
+    is_flag=True,
+    help='删除原图片文件'
+)
+@click.pass_context
+def main(ctx: click.Context, md_dir: Path, target_dir: Optional[str], delete_original: bool):
+    """主函数"""
     try:
-        processor = MDImageProcessor(args.md_dir, target_dir_template=args.target_dir)
-        results = processor.process_all(delete_original=args.delete)
+        processor = MDImageProcessor(str(md_dir), target_dir_template=target_dir)
+        results = processor.process_all(delete_original=delete_original)
         processor.print_summary(results)
         
         # 返回退出码
         has_errors = any(r['failed'] > 0 for r in results)
-        return 1 if has_errors else 0
+        ctx.exit(1 if has_errors else 0)
         
     except Exception as e:
-        print(f"错误: {e}")
-        return 1
+        raise click.ClickException(str(e)) from e
 
 
 if __name__ == '__main__':
-    exit(main())
+    main()
