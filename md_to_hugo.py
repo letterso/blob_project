@@ -121,6 +121,8 @@ def main():
 	parser.add_argument('--move-images', action='store_true', help='Copy referenced images into bundle images/ and update paths')
 	args = parser.parse_args()
 
+	md_files = []
+
 	# 处理 --md-dir 模式
 	if args.md_dir:
 		md_dir = Path(args.md_dir)
@@ -143,6 +145,9 @@ def main():
 			print(f"指定文件不是Markdown文件: {md_file}")
 			return 2
 		md_files = [md_file]
+
+	if not md_files:
+		return 0
 
 	output_dir = Path(args.output_dir).resolve() if args.output_dir else None
 	if output_dir and not output_dir.exists():

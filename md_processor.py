@@ -13,7 +13,7 @@ import os
 import re
 import shutil
 from pathlib import Path
-from typing import List, Tuple, Dict
+from typing import List, Tuple, Dict, Optional
 
 
 class MDImageProcessor:
@@ -27,7 +27,7 @@ class MDImageProcessor:
     # 支持的图片格式
     SUPPORTED_FORMATS = {'.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg'}
     
-    def __init__(self, md_dir: str, target_dir_template: str = None):
+    def __init__(self, md_dir: str, target_dir_template: Optional[str] = None):
         """
         初始化处理器
         
@@ -76,7 +76,7 @@ class MDImageProcessor:
         ]
         return md_matches + html_matches
     
-    def resolve_image_path(self, image_path: str, md_path: Path) -> Path:
+    def resolve_image_path(self, image_path: str, md_path: Path) -> Optional[Path]:
         """
         解析图片的绝对路径
         
@@ -130,7 +130,7 @@ class MDImageProcessor:
         target_dir.mkdir(parents=True, exist_ok=True)
         return target_dir
     
-    def move_image(self, source_path: Path, target_dir: Path, alt_text: str = None) -> Path:
+    def move_image(self, source_path: Path, target_dir: Path, alt_text: Optional[str] = None) -> Path:
         """
         移动图片到目标目录，并重命名为alt_text（如果提供）
         
@@ -295,7 +295,7 @@ class MDImageProcessor:
         
         # 可选：删除原图片
         if delete_original:
-            for alt_text, image_path in images:
+            for alt_text, image_path, _ in images:
                 resolved_path = self.resolve_image_path(image_path, md_path)
                 if resolved_path and resolved_path.exists() and resolved_path != Path(replacements.get(image_path, '')):
                     try:
