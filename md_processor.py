@@ -3,42 +3,44 @@
 MD文件图片处理工具
 
 功能：
-- 解析FPGA目录下的MD文件
+- 解析指定目录下的MD文件
 - 识别MD中的图片引用
 - 将图片移动到.assets/filename目录下
 - 更新MD文件中的图片路径
 """
 
-import os
 import re
 import shutil
+import html
 from pathlib import Path
-from typing import List, Tuple, Dict, Optional
+from typing import Pattern
 import click
 
 
 class MDImageProcessor:
-    """处理MD文件中的图片"""
+    """处理 Markdown 文件中的图片引用并重写路径。"""
     
     # 正则表达式匹配MD格式的图片: ![alt](path)
-    IMAGE_PATTERN_MD = r'!\[([^\]]*)\]\(([^)]+)\)'
+    IMAGE_PATTERN_MD: Pattern[str] = re.compile(r'!\[([^\]]*)\]\(([^)]+)\)')
     # 正则表达式匹配HTML格式的图片: <img src="..." alt="..." ...>
-    IMAGE_PATTERN_HTML = r'<img[^>]*src=["\']([^"\'>]+)["\'][^>]*alt=["\']([^"\'>]+)["\'][^>]*>'
+    IMAGE_PATTERN_HTML: Pattern[str] = re.compile(
+        r'<img[^>]*src=["\']([^"\'>]+)["\'][^>]*alt=["\']([^"\'>]+)["\'][^>]*>'
+    )
     
     # 支持的图片格式
     SUPPORTED_FORMATS = {'.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg'}
     
-    def __init__(self, md_dir: str, target_dir_template: Optional[str] = None):
+    def __init__(self, md_dir: str, target_dir_template: str | None = None):
         """
         初始化处理器
         
         Args:
             md_dir: markdown目录路径
-            targmd_diret_dir_template: 目标目录模板。支持以下占位符：
+            target_dir_template: 目标目录模板。支持以下占位符：
                 {md_dir} - MD文件所在目录
                 {md_name} - MD文件名（不含扩展名）
                 {assets_dir} - assets目录路径
-                默认为: {md_dir}/.{md_name}
+                默认为: {md_dir}/.assets/{md_name}
                 示例: {assets_dir}/.{md_name} 将图片放在assets目录下
         """
         self.md_dir = Path(md_dir)
@@ -54,11 +56,11 @@ class MDImageProcessor:
         if not self.assets_dir.exists():
             self.assets_dir.mkdir(parents=True, exist_ok=True)
     
-    def find_md_files(self) -> List[Path]:
+    def find_md_files(self) -> list[Path]:
         """查找所有MD文件"""
-        return list(self.md_dir.glob('*.md'))
+        return sorted(self.md_dir.glob('*.md'))
     
-    def extract_images(self, md_path: Path) -> List[Tuple[str, str, str]]:
+    def extract_images(self, md_path: Path) -> list[tuple[str, str, str]]:
         """
         提取MD文件中的所有图片引用（支持MD和HTML格式）
         
@@ -69,15 +71,19 @@ class MDImageProcessor:
             content = f.read()
 
         # MD格式 ![alt](path)
-        md_matches = [(alt, path, f'![{alt}]({path})') for alt, path in re.findall(self.IMAGE_PATTERN_MD, content)]
+        md_matches = [
+            (alt, path, f'![{alt}]({path})')
+            for alt, path in self.IMAGE_PATTERN_MD.findall(content)
+        ]
         # HTML格式 <img src="..." alt="..." ...>
-        html_matches = [(alt, src, m.group(0))
-            for m in re.finditer(self.IMAGE_PATTERN_HTML, content)
+        html_matches = [
+            (alt, src, m.group(0))
+            for m in self.IMAGE_PATTERN_HTML.finditer(content)
             for src, alt in [(m.group(1), m.group(2))]
         ]
         return md_matches + html_matches
     
-    def resolve_image_path(self, image_path: str, md_path: Path) -> Optional[Path]:
+    def resolve_image_path(self, image_path: str, md_path: Path) -> Path | None:
         """
         解析图片的绝对路径
         
@@ -88,14 +94,14 @@ class MDImageProcessor:
         Returns:
             解析后的绝对路径，若文件不存在返回None
         """
-        # 移除../ ./ 等相对路径前缀以规范化路径
         image_path = image_path.strip()
+        candidate = Path(image_path)
         
         # 如果是相对路径，基于MD文件所在目录
-        if not os.path.isabs(image_path):
-            resolved = (md_path.parent / image_path).resolve()
+        if not candidate.is_absolute():
+            resolved = (md_path.parent / candidate).resolve()
         else:
-            resolved = Path(image_path).resolve()
+            resolved = candidate.resolve()
         
         return resolved if resolved.exists() else None
     
@@ -130,8 +136,17 @@ class MDImageProcessor:
         target_dir = self.resolve_target_dir(md_path)
         target_dir.mkdir(parents=True, exist_ok=True)
         return target_dir
+
+    def _build_target_filename(self, source_path: Path, alt_text: str | None) -> str:
+        """根据 alt 文本生成目标文件名，空白名称回退到原始文件名。"""
+        ext = source_path.suffix
+        if alt_text:
+            safe_name = re.sub(r'[^\w\-_.]', '_', alt_text).strip('._')
+            if safe_name:
+                return f"{safe_name}{ext}"
+        return source_path.name
     
-    def move_image(self, source_path: Path, target_dir: Path, alt_text: Optional[str] = None) -> Path:
+    def move_image(self, source_path: Path, target_dir: Path, alt_text: str | None = None) -> Path:
         """
         移动图片到目标目录，并重命名为alt_text（如果提供）
         
@@ -142,15 +157,7 @@ class MDImageProcessor:
         Returns:
             目标文件路径
         """
-        # 获取文件扩展名
-        ext = source_path.suffix
-        # 清理alt_text为合法文件名
-        if alt_text:
-            # 替换非法字符
-            safe_name = re.sub(r'[^\w\-_.]', '_', alt_text)
-            target_filename = f"{safe_name}{ext}"
-        else:
-            target_filename = source_path.name
+        target_filename = self._build_target_filename(source_path, alt_text)
         target_path = target_dir / target_filename
         
         if source_path != target_path:
@@ -159,7 +166,7 @@ class MDImageProcessor:
         
         return target_path
     
-    def update_md_content(self, md_path: Path, replacements: Dict[str, str]) -> str:
+    def update_md_content(self, md_path: Path, replacements: dict[str, str]) -> str:
         """
         更新MD文件中的图片路径
         
@@ -180,7 +187,7 @@ class MDImageProcessor:
         
         return content
     
-    def process_file(self, md_path: Path, delete_original: bool = False) -> Dict:
+    def process_file(self, md_path: Path, delete_original: bool = False) -> dict[str, object]:
         """
         处理单个MD文件
         
@@ -213,7 +220,8 @@ class MDImageProcessor:
         # 创建目标目录
         target_dir = self.create_target_dir(md_path)
         
-        replacements = {}
+        replacements: dict[str, str] = {}
+        copied_sources: set[Path] = set()
         
         # 处理每个图片
         for alt_text, image_path, raw_match in images:
@@ -235,13 +243,8 @@ class MDImageProcessor:
                 continue
             
             try:
-                # 构造期望的目标文件名（基于alt_text）
-                ext = resolved_path.suffix
-                if alt_text:
-                    safe_name = re.sub(r'[^\w\-_.]', '_', alt_text)
-                    expected_filename = f"{safe_name}{ext}"
-                else:
-                    expected_filename = resolved_path.name
+                # 构造期望的目标文件名（基于 alt 文本）
+                expected_filename = self._build_target_filename(resolved_path, alt_text)
                 expected_target = target_dir / expected_filename
 
                 # 如果文件已存在且路径与期望目标一致，则跳过处理
@@ -256,7 +259,6 @@ class MDImageProcessor:
                         if image_path != new_relative_path:
                             replacements[image_path] = new_relative_path
                     else:
-                        import html
                         new_tag = re.sub(r'src=["\'][^"\'>]+["\']', f'src=\"{html.escape(new_relative_path)}\"', raw_match)
                         if raw_match != new_tag:
                             replacements[raw_match] = new_tag
@@ -265,6 +267,8 @@ class MDImageProcessor:
                 # 移动图片并重命名为alt_text
                 target_path = self.move_image(resolved_path, target_dir, alt_text=alt_text)
                 result['moved'] += 1
+                if resolved_path.resolve() != target_path.resolve():
+                    copied_sources.add(resolved_path.resolve())
 
                 # 计算新的相对路径
                 new_relative_path = target_path.relative_to(md_path.parent)
@@ -277,7 +281,6 @@ class MDImageProcessor:
                     replacements[old] = new_relative_path
                 else:
                     # HTML格式，替换整个<img ...>标签
-                    import html
                     new_tag = re.sub(r'src=["\'][^"\'>]+["\']', f'src=\"{html.escape(new_relative_path)}\"', raw_match)
                     replacements[raw_match] = new_tag
 
@@ -296,18 +299,17 @@ class MDImageProcessor:
         
         # 可选：删除原图片
         if delete_original:
-            for alt_text, image_path, _ in images:
-                resolved_path = self.resolve_image_path(image_path, md_path)
-                if resolved_path and resolved_path.exists() and resolved_path != Path(replacements.get(image_path, '')):
+            for source_path in sorted(copied_sources):
+                if source_path.exists():
                     try:
-                        os.remove(resolved_path)
-                        print(f"  ✓ 删除原图片: {resolved_path.name}")
+                        source_path.unlink()
+                        print(f"  ✓ 删除原图片: {source_path.name}")
                     except Exception as e:
-                        print(f"  ✗ 删除失败 {resolved_path.name}: {str(e)}")
+                        print(f"  ✗ 删除失败 {source_path.name}: {str(e)}")
         
         return result
     
-    def process_all(self, delete_original: bool = False) -> List[Dict]:
+    def process_all(self, delete_original: bool = False) -> list[dict[str, object]]:
         """
         处理所有MD文件
         
@@ -332,7 +334,7 @@ class MDImageProcessor:
         
         return results
     
-    def print_summary(self, results: List[Dict]):
+    def print_summary(self, results: list[dict[str, object]]):
         """打印处理摘要"""
         if not results:
             return
@@ -344,16 +346,23 @@ class MDImageProcessor:
         total_all = sum(r['total'] for r in results)
         moved_all = sum(r['moved'] for r in results)
         failed_all = sum(r['failed'] for r in results)
+        skipped_all = sum(r['skipped'] for r in results)
         
         for result in results:
             status = "✓" if result['failed'] == 0 else "✗"
-            print(f"{status} {result['file']}: 总数={result['total']}, 成功={result['moved']}, 失败={result['failed']}")
+            print(
+                f"{status} {result['file']}: 总数={result['total']}, "
+                f"成功={result['moved']}, 跳过={result['skipped']}, 失败={result['failed']}"
+            )
             if result['errors']:
                 for error in result['errors']:
                     print(f"    - {error}")
         
         print("-"*50)
-        print(f"总计: {len(results)} 个文件, {total_all} 个图片, {moved_all} 个成功, {failed_all} 个失败")
+        print(
+            f"总计: {len(results)} 个文件, {total_all} 个图片, "
+            f"{moved_all} 个成功, {skipped_all} 个跳过, {failed_all} 个失败"
+        )
         print("="*50)
 
 
@@ -384,7 +393,7 @@ class MDImageProcessor:
     help='删除原图片文件'
 )
 @click.pass_context
-def main(ctx: click.Context, md_dir: Path, target_dir: Optional[str], delete_original: bool):
+def main(ctx: click.Context, md_dir: Path, target_dir: str | None, delete_original: bool):
     """主函数"""
     try:
         processor = MDImageProcessor(str(md_dir), target_dir_template=target_dir)
