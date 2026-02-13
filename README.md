@@ -5,8 +5,6 @@
 - `md_processor.py`：整理 Markdown/HTML 图片引用，复制到统一目录并更新引用。
 - `md_to_hugo.py`：把普通 Markdown 转为 Hugo Page Bundle（叶子包）结构。
 
-详细说明已拆分到 `docs/` 子文档，README 仅保留基础配置与快速使用。
-
 ## 环境与配置
 
 - Python `3.10+`（建议 `3.12+`）
