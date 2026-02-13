@@ -23,6 +23,7 @@ uv run md_processor.py --md-dir <目录> [--target-dir <模板>] [--delete]
 - `--md-dir`（必填）：Markdown 文件所在目录（仅处理当前目录下 `*.md`，不递归）
 - `--target-dir`（可选）：目标目录模板
   - 默认值：`{md_dir}/.assets/{md_name}`
+  - 说明：`{assets_dir}` 固定表示 `<md_dir>/.assets`
 - `--delete`（可选）：处理后删除原始图片
   - 仅删除“本次已成功复制到目标目录”的源文件
   - 无法解析、格式不支持、处理失败的图片不会删除
@@ -30,7 +31,7 @@ uv run md_processor.py --md-dir <目录> [--target-dir <模板>] [--delete]
 ## 目录模板示例
 
 - `{md_dir}/.{md_name}`：图片放在 Markdown 同级目录的隐藏文件夹
-- `{assets_dir}/.{md_name}`：图片放在 `<md_dir>/assets/.{md_name}`
+- `{assets_dir}/.{md_name}`：图片放在 `<md_dir>/.assets/.{md_name}`
 - `{md_dir}/images/{md_name}`：图片放在同级 `images/<md_name>`
 
 ## 使用示例

@@ -5,7 +5,7 @@ MD文件图片处理工具
 功能：
 - 解析指定目录下的MD文件
 - 识别MD中的图片引用
-- 将图片移动到.assets/filename目录下
+- 默认将图片复制到 .assets/{md_name} 目录下（可通过模板自定义）
 - 更新MD文件中的图片路径
 """
 
@@ -39,12 +39,12 @@ class MDImageProcessor:
             target_dir_template: 目标目录模板。支持以下占位符：
                 {md_dir} - MD文件所在目录
                 {md_name} - MD文件名（不含扩展名）
-                {assets_dir} - assets目录路径
+                {assets_dir} - 固定为 <md_dir>/.assets
                 默认为: {md_dir}/.assets/{md_name}
-                示例: {assets_dir}/.{md_name} 将图片放在assets目录下
+                示例: {assets_dir}/.{md_name} 将图片放在 <md_dir>/.assets/.{md_name}
         """
         self.md_dir = Path(md_dir)
-        self.assets_dir = self.md_dir / 'assets'
+        self.assets_dir = self.md_dir / '.assets'
         
         # 设置默认目标目录模板
         # 默认：MD文件同级目录下的 .{filename}
@@ -52,9 +52,6 @@ class MDImageProcessor:
         
         if not self.md_dir.exists():
             raise ValueError(f"目录不存在: {self.md_dir}")
-        
-        if not self.assets_dir.exists():
-            self.assets_dir.mkdir(parents=True, exist_ok=True)
     
     def find_md_files(self) -> list[Path]:
         """查找所有MD文件"""
@@ -371,7 +368,7 @@ class MDImageProcessor:
 
 目标目录模板示例：
   {md_dir}/.{md_name}              MD文件同级目录下的.{filename}
-  {assets_dir}/.{md_name}          将所有图片放在assets目录下
+    {assets_dir}/.{md_name}          将图片放在<md_dir>/.assets/.{md_name}
   {md_dir}/images/{md_name}        将图片放在MD同级的images/{filename}目录
 """
 )
@@ -384,7 +381,7 @@ class MDImageProcessor:
 @click.option(
     '--target-dir',
     default=None,
-    help='目标目录模板，支持占位符: {md_dir}, {md_name}, {assets_dir} (默认: .assets/{md_name})'
+    help='目标目录模板，支持: {md_dir}, {md_name}, {assets_dir=<md_dir>/.assets} (默认: {md_dir}/.assets/{md_name})'
 )
 @click.option(
     '--delete',
